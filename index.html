@@ -152,7 +152,7 @@ function loadSettings() {
   let saved = null; try { saved = JSON.parse(lsGet("mf.settings.v1") || "null"); } catch (e) {}
   S = Object.assign(clone(DEFAULTS), saved || {});
 }
-function emptyData() { return {days: {}, workouts: [], runs: [], rides: [], weights: [], meas: [], photos: [], reading: [], wlog: {}, lowWeeks: {}, reviews: {}, seeded: false}; }
+function emptyData() { return {days: {}, workouts: [], runs: [], rides: [], weights: [], meas: [], photos: [], reading: [], wlog: {}, lowWeeks: {}, skip: {}, reviews: {}, seeded: false}; }
 function loadData() {
   let saved = null; try { saved = JSON.parse(lsGet("mf.data.v1") || "null"); } catch (e) {}
   D = Object.assign(emptyData(), saved || {});
@@ -196,7 +196,7 @@ function weekScore(ws) {
     rows.push({h, cnt, t, c});
     if (!h.optional) add(h.pillar, c);
   });
-  S.weekly.forEach(w => { const done = weeklyDone(w, ws); wrows.push({w, done}); add(w.pillar, done ? 1 : 0); });
+  S.weekly.forEach(w => { const sk = !!(D.skip[ws] && D.skip[ws][w.id]), done = weeklyDone(w, ws); wrows.push({w, done, sk}); if (!sk) add(w.pillar, done ? 1 : 0); });
   const ps = {};
   Object.keys(pill).forEach(p => ps[p] = pill[p].reduce((a, b) => a + b, 0) / pill[p].length);
   const keys = Object.keys(ps);
@@ -355,7 +355,7 @@ function planCard(d) {
     body = `<div class="row between"><div><span class="pill ok">Done</span> <b>${esc(lbl(s.type))}</b>${s.swapped ? `<div class="muted">Swapped from ${esc(lbl(p.session))}. Counts in full.</div>` : ""}</div><button class="btn sm ghost" data-a="sessundo" data-date="${d}">Undo</button></div>`;
   } else {
     const c = cat(p.session);
-    body = `<div class="row between"><div><b>${esc(lbl(p.session))}</b>${p.when ? `<span class="tag">${esc(p.when)}</span>` : ""}${p.note ? `<div class="muted">${esc(p.note)}</div>` : ""}</div></div>
+    body = `<div class="row between"><div><b>${esc(lbl(p.session))}</b>${p.when ? `<span class="tag">${esc(p.when)}</span>` : ""}${p.note && !dy.noteHide ? `<div class="muted">${esc(p.note)} <button class="chip" style="min-height:28px;padding:2px 9px;font-size:12px" data-a="hidenote" data-date="${d}">Remove for today</button></div>` : ""}</div></div>
     <div class="chips">${c === "lift" ? `<button class="btn pri sm" data-a="startlift" data-t="${p.session}" data-date="${d}">Start lift</button>` : ""}${c === "run" ? `<button class="btn pri sm" data-a="sheet" data-k="run" data-date="${d}">Log run</button>` : ""}${c === "ride" ? `<button class="btn pri sm" data-a="sheet" data-k="ride" data-date="${d}">Log ride</button>` : ""}${c !== "lift" && c !== "run" && c !== "ride" ? "" : ""}<button class="btn sm" data-a="sessdone" data-date="${d}" data-t="${p.session === "Rest" ? "Rest" : p.session}">${p.session === "Rest" ? "Mark rest" : "Mark done"}</button></div>
     <div class="muted" style="margin-top:10px">Or swap it, no penalty:</div>
     <div class="chips"><button class="chip" data-a="sheet" data-k="ride" data-date="${d}">Ride</button><button class="chip" data-a="sheet" data-k="run" data-date="${d}">Run</button>${["LiftA", "LiftB", "LiftC"].filter(t => t !== p.session && S.lifts[t]).map(t => `<button class="chip" data-a="startlift" data-t="${t}" data-date="${d}">${esc(S.lifts[t].name)}</button>`).join("")}<button class="chip" data-a="sessdone" data-date="${d}" data-t="Other">Other activity</button></div>`;
@@ -469,7 +469,7 @@ function weekScreen() {
   const sw = S.startDate ? wkStart(S.startDate) : addDays(cur, -49), first = sw < addDays(cur, -49) ? addDays(cur, -49) : sw, bars = [];
   for (let i = 0; i < 8; i++) { const w = addDays(first, 7 * i); if (w > cur && i >= 4) break; bars.push({ws: w, cur: w === cur, v: w <= cur ? weekScore(w).overall : null}); }
   const wa = weekActive(ws);
-  let h = `<div class="row between"><h1>Week</h1><div class="row"><button class="btn sm" data-a="weekmove" data-n="-1" aria-label="Previous week">‹</button><button class="btn sm" data-a="weekmove" data-n="1" aria-label="Next week" ${ui.weekOff >= 0 ? "disabled" : ""}>›</button></div></div><p class="sub">${fmtD(ws)} to ${fmtD(we)}${ui.weekOff === 0 ? " · in progress" : ""}</p>
+  let h = `<div class="row between"><h1>Week</h1><div class="row"><button class="btn sm" data-a="weekmove" data-n="-1" aria-label="Previous week">‹</button><button class="btn sm" data-a="weekmove" data-n="1" aria-label="Next week" ${ui.weekOff >= 1 ? "disabled" : ""}>›</button></div></div><p class="sub">${fmtD(ws)} to ${fmtD(we)}${ui.weekOff === 0 ? " · in progress" : ui.weekOff > 0 ? " · coming up" : ""}</p>
   <div class="card"><div class="row between"><div class="big">${pct(sc.overall)}</div><label class="row small" style="gap:8px"><input type="checkbox" style="width:22px;min-height:22px" ${sc.low ? "checked" : ""} data-c="lowweek" data-ws="${ws}"> Low-capacity week</label></div><div class="bar" style="margin:10px 0"><i style="width:${sc.overall * 100}%"></i></div>
   <div class="muted">Active days ${wa.active} · Lifts ${wa.lifts}/3 · Cardio ${wa.cardio}/3</div></div>`;
   h += `<h2>Weekly score</h2><div class="card">${barChart(bars)}</div>`;
@@ -478,7 +478,7 @@ function weekScreen() {
     if (!rows.length && !wr.length) return;
     h += `<h2>${PILLARS[p]} ${sc.ps[p] != null ? pct(sc.ps[p]) : ""}</h2><div class="card">`;
     rows.forEach(r => h += `<div style="padding:7px 0;border-bottom:1px solid var(--line)"><div class="row between small"><span>${esc(r.h.label.replace(/ \(.*\)/, ""))}${r.h.optional ? ' <span class="tag">optional</span>' : ""}</span><b>${r.cnt}/${r.t}</b></div><div class="bar ${r.c >= 1 ? "ok" : ""}" style="margin-top:5px"><i style="width:${r.c * 100}%"></i></div></div>`);
-    wr.forEach(r => h += `<button class="chk ${r.done ? "on" : ""}" data-a="wtoggle" data-id="${r.w.id}" data-ws="${ws}" role="checkbox" aria-checked="${r.done}"><span class="box">${r.done ? "✓" : ""}</span><span class="lbl">${esc(r.w.label)}<span class="tag">${r.w.cadence === "biweek" ? "every 2 weeks" : "weekly"}</span></span></button>`);
+    wr.forEach(r => h += `<div class="row"><button class="chk ${r.done && !r.sk ? "on" : ""}" style="${r.sk ? "opacity:.5" : ""}" data-a="wtoggle" data-id="${r.w.id}" data-ws="${ws}" role="checkbox" aria-checked="${r.done}"><span class="box">${r.done && !r.sk ? "✓" : ""}</span><span class="lbl">${esc(r.w.label)}<span class="tag">${r.sk ? "skipped this week" : r.w.cadence === "biweek" ? "every 2 weeks" : "weekly"}</span></span></button><button class="btn sm ghost" style="flex:none" data-a="wskip" data-id="${r.w.id}" data-ws="${ws}">${r.sk ? "Undo skip" : "Skip week"}</button></div>`);
     h += `</div>`;
   });
   const rev = D.reviews[ws] || {};
@@ -546,13 +546,15 @@ const A = {
   chk(el) { const dy = day(el.dataset.date); dy.c[el.dataset.id] = !dy.c[el.dataset.id]; saveData(); },
   clean(el) { const dy = day(el.dataset.date), v = el.dataset.v === "yes"; dy.clean = dy.clean === v ? null : v; saveData(); },
   sessdone(el) { setSession(el.dataset.date, el.dataset.t); },
+  hidenote(el) { day(el.dataset.date).noteHide = true; saveData(); },
+  wskip(el) { const ws = el.dataset.ws, sk = D.skip[ws] = D.skip[ws] || {}; if (sk[el.dataset.id]) delete sk[el.dataset.id]; else sk[el.dataset.id] = true; saveData(); },
   sessundo(el) { const dy = day(el.dataset.date); delete dy.sess; saveData(); },
   sheet(el) { ui.sheet = {k: el.dataset.k, date: el.dataset.date}; },
   closesheet(el, e) { if (e.target.closest("[data-stop]") && !e.target.closest("button[data-a=closesheet]")) return false; ui.sheet = null; },
   trainsub(el) { ui.train = el.dataset.t; },
-  weekmove(el) { const n = ui.weekOff + +el.dataset.n; if (n <= 0) ui.weekOff = n; },
+  weekmove(el) { const n = ui.weekOff + +el.dataset.n; if (n <= 1) ui.weekOff = n; },
   wtoggle(el) {
-    const id = el.dataset.id, ws = el.dataset.ws, we = addDays(ws, 6), arr = D.wlog[id] = D.wlog[id] || [];
+    const id = el.dataset.id, ws = el.dataset.ws, we = addDays(ws, 6); if (ws > today()) return false; const arr = D.wlog[id] = D.wlog[id] || [];
     if (arr.some(x => x >= ws && x <= we)) D.wlog[id] = arr.filter(x => x < ws || x > we);
     else { let d = today() < we ? today() : we; if (d < ws) d = ws; arr.push(d); }
     saveData();
