@@ -117,6 +117,18 @@ const GENERIC = {
 };
 const DEFAULTS = (typeof __PERSONAL__ !== "undefined" && __PERSONAL__) ? __PERSONAL__ : GENERIC;
 
+const MOBILITY_DEFAULT = [
+  {n:"Cat-camel",sec:60,cue:"On hands and knees. Round, then arch, slowly. 8 to 10 reps.",url:"https://www.youtube.com/watch?v=104A9N0njsI"},
+  {n:"World's greatest stretch",sec:120,cue:"Lunge, hand down, rotate toward the front leg. Switch sides at 1:00.",url:"https://www.youtube.com/watch?v=-CiWQ2IvY34"},
+  {n:"90/90 hip switches",sec:90,cue:"Both knees at 90 degrees. Rotate your knees side to side.",url:"https://www.youtube.com/watch?v=HUZimFZJZWU"},
+  {n:"Deep squat hold",sec:90,cue:"Sink to the bottom, chest up, elbows pushing knees out. Hold something for balance.",url:"https://www.youtube.com/watch?v=0wzrgyAurT8"},
+  {n:"Half-kneeling hip flexor stretch",sec:90,cue:"Tuck the pelvis, shift forward gently. 45 seconds per side.",url:"https://www.youtube.com/watch?v=F55tzqJggAY"},
+  {n:"Standing hamstring hinge",sec:60,cue:"Feet hip-width, push hips back, flat back, hands on shins.",url:"https://www.youtube.com/watch?v=BVq9x15BfII"},
+  {n:"Open-book rotation",sec:60,cue:"Side-lying, knees bent. Open the top arm across. 30 seconds per side.",url:"https://www.youtube.com/watch?v=peeW19ofFUg"},
+  {n:"Knee-to-wall ankle rocks",sec:60,cue:"Front foot 4 inches from a wall. Drive the knee to the wall, heel down. 30 seconds per side.",url:"https://www.youtube.com/watch?v=Gs4AyvJpG1M"}
+];
+const mobList = () => (S.mobility && S.mobility.length ? S.mobility : MOBILITY_DEFAULT);
+let mobTimer = null;
 const PILLARS = {faith:"Faith",marriage:"Marriage",fitness:"Fitness",work:"Work and leadership",relationships:"Relationships"};
 const GROUPS = {morning:"Before work",work:"At work",after:"After work",close:"Close-out"};
 const DAYK = ["mon","tue","wed","thu","fri","sat","sun"];
@@ -344,6 +356,10 @@ function habitRow(h, d) {
     return `<div class="chk ${done ? "on" : ""}" style="cursor:default"><span class="box">${done ? "✓" : ""}</span><span class="lbl">${esc(h.label)}${rd ? `<div class="muted">${esc(rd.book ? rd.book + ": " : "")}${esc(rd.note)}</div>` : ""}</span><button class="btn sm" data-a="sheet" data-k="lread" data-date="${d}">${done ? "Edit" : "Log"}</button></div>`;
   }
   if (h.kind === "train") return "";
+  if (h.kind === "mob" || h.id === "mob") {
+    const on = !!(dy.c && dy.c[h.id]);
+    return `<div class="chk ${on ? "on" : ""}" style="cursor:default"><button class="box" style="background:${on ? "var(--acc)" : "transparent"};cursor:pointer;padding:0" data-a="chk" data-id="${h.id}" data-date="${d}" role="checkbox" aria-checked="${on}" aria-label="${esc(h.label)}">${on ? "✓" : ""}</button><span class="lbl">${esc(h.label)}</span><button class="btn sm" data-a="sheet" data-k="mob" data-date="${d}">Routine</button></div>`;
+  }
   const on = !!(dy.c && dy.c[h.id]);
   return `<button class="chk ${on ? "on" : ""}" data-a="chk" data-id="${h.id}" data-date="${d}" role="checkbox" aria-checked="${on}"><span class="box">${on ? "✓" : ""}</span><span class="lbl">${esc(h.label)}${h.optional ? '<span class="tag">optional</span>' : ""}</span></button>`;
 }
@@ -516,6 +532,8 @@ function sheetView() {
   const k = ui.sheet.k, d = ui.sheet.date || today();
   const wrap = body => `<div class="sheetbg" data-a="closesheet"><div class="sheet" role="dialog" aria-modal="true" data-stop="1">${body}</div></div>`;
   const hd = t => `<div class="row between"><h1>${t}</h1><button class="x" data-a="closesheet" aria-label="Close">×</button></div>`;
+  if (k === "mob") { const L = mobList(), tot = L.reduce((a, m) => a + m.sec, 0); return wrap(`${hd("Mobility routine")}<p class="hint">About ${Math.round(tot / 60)} minutes, no equipment. Keep everything pain-free: gentle tension, never sharp pain.</p><button class="btn pri" style="width:100%;margin:6px 0 10px" data-a="mobstart" data-date="${d}">Start guided routine</button>${L.map((m, i) => `<div class="card"><div class="row between"><b>${i + 1}. ${esc(m.n)}</b><span class="muted">${fmtT(m.sec)}</span></div><div class="muted">${esc(m.cue)}</div>${m.url ? `<a href="${esc(m.url)}" target="_blank" rel="noopener" style="display:inline-block;margin-top:6px;font-weight:700;color:var(--acc)">Watch how ›</a>` : ""}</div>`).join("")}`); }
+  if (k === "mobrun" && ui.mobRun) { const r = ui.mobRun, L = mobList(), m = L[r.i], nx = L[r.i + 1]; return wrap(`${hd("Move " + (r.i + 1) + " of " + L.length)}<div style="text-align:center;padding:10px 0"><h3 style="font-size:22px">${esc(m.n)}</h3><div class="big" id="mobleft" style="font-size:64px;margin:10px 0">${fmtT(r.left)}</div><p class="muted">${esc(m.cue)}</p>${m.url ? `<a href="${esc(m.url)}" target="_blank" rel="noopener" style="font-weight:700;color:var(--acc)">Watch how ›</a>` : ""}<p class="hint">${nx ? "Next: " + esc(nx.n) : "Last move"}</p></div><div class="three"><button class="btn" data-a="mobpause">${r.paused ? "Resume" : "Pause"}</button><button class="btn" data-a="mobskip">Skip</button><button class="btn warn" data-a="mobstop">Stop</button></div>`); }
   if (k === "run") return wrap(`${hd("Log a run")}<label class="f" for="f_date">Date</label><input id="f_date" type="date" value="${d}"><div class="two"><div><label class="f" for="f_dist">Distance (mi)</label><input id="f_dist" inputmode="decimal" placeholder="3.1"></div><div><label class="f" for="f_time">Time (m:ss or h:mm:ss)</label><input id="f_time" placeholder="27:40"></div></div><label class="f" for="f_note">Note (optional)</label><input id="f_note"><button class="btn pri" style="width:100%;margin-top:12px" data-a="saverun">Save run</button><p class="hint">Photo of a run? Send it to me, and I'll give you a one-line entry to paste with the + button.</p>`);
   if (k === "ride") return wrap(`${hd("Got out for a ride")}<label class="f" for="f_date">Date</label><input id="f_date" type="date" value="${d}"><p class="hint">Everything below is optional.</p><div class="three"><div><label class="f" for="f_dist">Miles</label><input id="f_dist" inputmode="decimal"></div><div><label class="f" for="f_min">Minutes</label><input id="f_min" inputmode="numeric"></div><div><label class="f" for="f_elev">Climb (ft)</label><input id="f_elev" inputmode="numeric"></div></div><label class="f" for="f_note">Note</label><input id="f_note"><button class="btn pri" style="width:100%;margin-top:12px" data-a="saveride">Save ride</button>`);
   if (k === "lread") { const ex = D.reading.filter(r => r.date === d).slice(-1)[0] || {}; return wrap(`${hd("Leader reading")}<label class="f" for="f_book">Book or source</label><input id="f_book" list="booklist" value="${esc(ex.book || "")}"><datalist id="booklist">${(S.books || []).map(b => `<option value="${esc(b)}">`).join("")}</datalist><label class="f" for="f_note">One takeaway</label><textarea id="f_note">${esc(ex.note || "")}</textarea><input type="hidden" id="f_date" value="${d}"><button class="btn pri" style="width:100%;margin-top:12px" data-a="savelread">Save</button>`); }
@@ -538,6 +556,23 @@ function render() {
 }
 function toast(msg) { const m = $("#f_msg"); if (m) m.textContent = msg; }
 
+/* ---------- mobility timer ---------- */
+function beep() {
+  try { const ac = new (window.AudioContext || window.webkitAudioContext)(), o = ac.createOscillator(), g = ac.createGain(); o.connect(g); g.connect(ac.destination); o.frequency.value = 880; g.gain.value = 0.15; o.start(); o.stop(ac.currentTime + 0.15); } catch (e) {}
+  try { if (navigator.vibrate) navigator.vibrate(120); } catch (e) {}
+}
+function mobStop() { if (mobTimer) { clearInterval(mobTimer); mobTimer = null; } ui.mobRun = null; }
+function mobTick() {
+  const r = ui.mobRun; if (!r || r.paused) return;
+  r.left = Math.max(0, Math.ceil((r.end - Date.now()) / 1000));
+  if (r.left <= 0) { mobNext(); return; }
+  const el = document.getElementById("mobleft"); if (el) el.textContent = fmtT(r.left);
+}
+function mobNext() {
+  const r = ui.mobRun, L = mobList(); if (!r) return;
+  if (r.i + 1 >= L.length) { day(r.date).c.mob = true; saveData(); mobStop(); ui.sheet = null; beep(); render(); return; }
+  r.i++; r.left = L[r.i].sec; r.end = Date.now() + r.left * 1000; r.paused = false; beep(); render();
+}
 /* ---------- actions ---------- */
 function logActivity(d, type) { if (!(D.days[d] && D.days[d].sess && D.days[d].sess.done)) setSession(d, type, true); }
 const A = {
@@ -546,11 +581,15 @@ const A = {
   chk(el) { const dy = day(el.dataset.date); dy.c[el.dataset.id] = !dy.c[el.dataset.id]; saveData(); },
   clean(el) { const dy = day(el.dataset.date), v = el.dataset.v === "yes"; dy.clean = dy.clean === v ? null : v; saveData(); },
   sessdone(el) { setSession(el.dataset.date, el.dataset.t); },
+  mobstart(el) { const L = mobList(); ui.mobRun = {i: 0, left: L[0].sec, end: Date.now() + L[0].sec * 1000, paused: false, date: el.dataset.date}; ui.sheet = {k: "mobrun", date: el.dataset.date}; clearInterval(mobTimer); mobTimer = setInterval(mobTick, 250); beep(); },
+  mobpause() { const r = ui.mobRun; if (!r) return false; if (r.paused) { r.end = Date.now() + r.left * 1000; r.paused = false; } else r.paused = true; },
+  mobskip() { mobNext(); return false; },
+  mobstop() { mobStop(); ui.sheet = null; },
   hidenote(el) { day(el.dataset.date).noteHide = true; saveData(); },
   wskip(el) { const ws = el.dataset.ws, sk = D.skip[ws] = D.skip[ws] || {}; if (sk[el.dataset.id]) delete sk[el.dataset.id]; else sk[el.dataset.id] = true; saveData(); },
   sessundo(el) { const dy = day(el.dataset.date); delete dy.sess; saveData(); },
   sheet(el) { ui.sheet = {k: el.dataset.k, date: el.dataset.date}; },
-  closesheet(el, e) { if (e.target.closest("[data-stop]") && !e.target.closest("button[data-a=closesheet]")) return false; ui.sheet = null; },
+  closesheet(el, e) { if (e.target.closest("[data-stop]") && !e.target.closest("button[data-a=closesheet]")) return false; mobStop(); ui.sheet = null; },
   trainsub(el) { ui.train = el.dataset.t; },
   weekmove(el) { const n = ui.weekOff + +el.dataset.n; if (n <= 1) ui.weekOff = n; },
   wtoggle(el) {
